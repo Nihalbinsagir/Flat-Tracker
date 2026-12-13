@@ -268,10 +268,10 @@ const FLAT_ID="flat-01";
 let firebaseAuth=null,firestore=null,currentUser=null,liveUnsubs=[];
 const firebaseReady = () =>
   !!(
-    FIREBASE_CONFIG.apiKey &&
-    FIREBASE_CONFIG.authDomain &&
-    FIREBASE_CONFIG.projectId &&
-    FIREBASE_CONFIG.appId
+    FIREBASE_CONFIG."AIzaSyBNkokTOWgfkateVWHVqAjL9M33usvxExk" &&
+    FIREBASE_CONFIG."flat-tracker-28c72.firebaseapp.com" &&
+    FIREBASE_CONFIG."flat-tracker-28c72" &&
+    FIREBASE_CONFIG."1:1032917522230:web:823b935e2eede669998597"
   );
 function authView(message=''){
   document.querySelectorAll('header #signOut').forEach(x=>x.remove());
