@@ -67,6 +67,9 @@ td:first-child,th:first-child{text-align:left}
 <div id="app"><div class="card">Loading…</div></div>
 </div>
 <div id="toast"></div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>
 const $=s=>document.querySelector(s);
 const E=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -249,10 +252,50 @@ else if(a==='res')await db.doc('alerts/'+d.id).update({done:true})
 else if(a==='cfg'){await setDoc('cfg/main',{...C(),names:[0,1,2,3,4].map(i=>$('#s'+i).value.trim()||DEF.names[i]),contrib:num('#sc')||DEF.contrib,cutoff:num('#sk')||DEF.cutoff,cur:$('#sr').value.trim()||'৳'});toast('Saved')}
 }catch(x){toast('Couldn’t save — you may need edit access.')}});
 
-(async()=>{try{db=window.claude?await claude.use('db'):null}catch(e){}
-if(!db){$('#app').innerHTML='<div class="card">This tracker keeps shared data for the whole flat, so it needs you to be signed in to claude.ai and invited to this page.</div>';return}
-render();
-for(const n in D)db.collection(n).onSnapshot(s=>{const o={};s.docs.forEach(x=>o[x.id]=x.data());D[n]=o;sched()},e=>toast('Sync problem: '+e.code))})();
+// Firebase setup: replace these values with your Firebase project's web app config.
+// For Firebase JS SDK v7.20.0 and later, measurementId is optional
+const firebaseConfig = {
+  apiKey: "AIzaSyBNkokTOWgfkateVWHVqAjL9M33usvxExk",
+  authDomain: "flat-tracker-28c72.firebaseapp.com",
+  projectId: "flat-tracker-28c72",
+  storageBucket: "flat-tracker-28c72.firebasestorage.app",
+  messagingSenderId: "1032917522230",
+  appId: "1:1032917522230:web:823b935e2eede669998597",
+  measurementId: "G-JSZ161109L"
+};
+// A single private household. Do not change this unless you also update Firestore rules.
+const FLAT_ID="flat-01";
+let firebaseAuth=null,firestore=null,currentUser=null,liveUnsubs=[];
+const firebaseReady=()=>FIREBASE_CONFIG.apiKey!=="YOUR_FIREBASE_API_KEY"&&FIREBASE_CONFIG.projectId!=="YOUR_PROJECT_ID"&&FIREBASE_CONFIG.appId!=="YOUR_FIREBASE_APP_ID";
+function authView(message=''){
+  document.querySelectorAll('header #signOut').forEach(x=>x.remove());
+  $('#tabs').innerHTML='';
+  $('#app').innerHTML=`<div class="card"><b class="t">Connect to your flat</b><p class="mut">Sign in with the account your flat administrator has added. If this is your first time, create an account, then send your account UID to the administrator so they can grant access.</p>${message?`<p class="mut">${E(message)}</p>`:''}<form id="authForm"><label class="mut">Email<input id="authEmail" type="email" autocomplete="email" required></label><label class="mut" style="display:block;margin-top:10px">Password<input id="authPassword" type="password" autocomplete="current-password" minlength="6" required></label><div class="grid"><button class="pri" type="submit" name="mode" value="login">Sign in</button><button class="sm" type="submit" name="mode" value="signup">Create account</button></div></form></div>`;
+  $('#authForm').addEventListener('submit',async e=>{e.preventDefault();const mode=e.submitter?.value||'login',email=$('#authEmail').value.trim(),password=$('#authPassword').value;try{if(mode==='signup'){const cred=await firebaseAuth.createUserWithEmailAndPassword(email,password);$('#app').innerHTML=`<div class="card"><b class="t">Account created</b><p>Send this UID to your flat administrator so they can add you to the private flat:</p><p style="overflow-wrap:anywhere"><b>${E(cred.user.uid)}</b></p><button class="sm" id="copyUid">Copy UID</button></div>`;$('#copyUid').onclick=()=>navigator.clipboard?.writeText(cred.user.uid)}else{await firebaseAuth.signInWithEmailAndPassword(email,password)}}catch(err){authView(err.message||'Could not sign in.')}});
+}
+function dbAdapter(){
+  const path=p=>`flats/${FLAT_ID}/${p}`;
+  return {
+    doc:p=>firestore.doc(path(p)),
+    collection:n=>firestore.collection(path(n))
+  };
+}
+function stopLive(){liveUnsubs.forEach(fn=>fn());liveUnsubs=[]}
+async function startFlatSession(user){
+  stopLive();currentUser=user;db=dbAdapter();
+  try{
+    const member=await firestore.doc(`flats/${FLAT_ID}/members/${user.uid}`).get();
+    if(!member.exists){db=null;$('#tabs').innerHTML='';$('#app').innerHTML=`<div class="card"><b class="t">Waiting for flat access</b><p>Your account is signed in, but it has not been added to this private flat yet.</p><p class="mut">Send this UID to the flat administrator:</p><p style="overflow-wrap:anywhere"><b>${E(user.uid)}</b></p><button class="sm" id="copyUid">Copy UID</button> <button class="sm" id="signOut">Sign out</button></div>`;$('#copyUid').onclick=()=>navigator.clipboard?.writeText(user.uid);$('#signOut').onclick=()=>firebaseAuth.signOut();return}
+    render();
+    for(const n in D){const unsub=db.collection(n).onSnapshot(s=>{const o={};s.docs.forEach(x=>o[x.id]=x.data());D[n]=o;sched()},e=>{if(e.code==='permission-denied')toast('Access denied. Ask the flat admin to check membership.');else toast('Sync problem: '+e.code)});liveUnsubs.push(unsub)}
+    document.querySelectorAll('header #signOut').forEach(x=>x.remove());$('#hi').insertAdjacentHTML('afterend','<button class="sm" id="signOut" title="Sign out">Sign out</button>');$('#signOut').onclick=()=>firebaseAuth.signOut();
+  }catch(err){db=null;$('#app').innerHTML=`<div class="card">Could not check flat access: ${E(err.message||err.code||'unknown error')}</div>`}
+}
+if(!firebaseReady()){
+  $('#app').innerHTML='<div class="card"><b class="t">Firebase setup required</b>Open the HTML file and replace the placeholder values in FIREBASE_CONFIG with your Firebase web app configuration. Then enable Email/Password sign-in and create the Firestore database. See the setup guide included with this file.</div>';
+}else{
+  try{firebase.initializeApp(FIREBASE_CONFIG);firebaseAuth=firebase.auth();firestore=firebase.firestore();firebaseAuth.onAuthStateChanged(user=>{if(user)startFlatSession(user);else{stopLive();currentUser=null;db=null;authView()}})}catch(err){$('#app').innerHTML=`<div class="card">Firebase could not start: ${E(err.message||'Check your Firebase config.')}</div>`}
+}
 </script>
 </body>
 </html>
