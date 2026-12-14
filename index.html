@@ -25,7 +25,7 @@ input,select{font:inherit;color:var(--fg);background:var(--bg);border:1px solid 
 input[type=checkbox]{width:20px;height:20px;accent-color:var(--acc)}
 button{font:inherit;cursor:pointer;color:var(--fg)}
 .pri{background:var(--acc);color:#fff;border:0;border-radius:8px;padding:9px 16px}
-.sm{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:6px 10px}
+.sm{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:6px 10px}.admin-tools{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px}.admin-tools input{flex:1;min-width:180px}.invite-link{overflow-wrap:anywhere;background:var(--acc2);border-radius:8px;padding:9px;margin-top:8px}
 .mut{color:var(--mut);font-size:13px}
 .big{font-size:26px;font-weight:700}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
@@ -212,7 +212,12 @@ if(k==='rent')await setDoc('cfg/main',Object.assign({},C(),{rents:[0,1,2,3,4].ma
 if(k==='clean'){const s=t.dataset.s,v=D.clean[ym+'_'+s]||{};await setDoc('clean/'+ym+'_'+s,{date:$('#cd'+s).value,done:!!v.done,ver:v.ver>=0?v.ver:-1,vdate:v.vdate||''})}
 }catch(x){toast('Couldn’t save — you may need edit access.')}});
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,c=C(),d=b.dataset;try{
-if(a==='tab'){tab=d.t;render()}
+if(a==='admin'){await showAdminPanel()}
+else if(a==='back'){render()}
+else if(a==='approveDevice'){try{await approveDevice(d.uid,d.index)}catch(err){toast(err.message||'Could not approve device')}}
+else if(a==='denyDevice'){if(!confirm('Deny this access request?'))return;try{await denyDevice(d.uid)}catch(err){toast(err.message||'Could not deny request')}}
+else if(a==='removeMember'){if(!confirm('Remove this device? It will lose access to the shared tracker.'))return;await firestore.doc(memberPath(d.uid)).delete();await firestore.doc(requestPath(d.uid)).delete().catch(()=>{});toast('Device removed');await showAdminPanel()}
+else if(a==='tab'){tab=d.t;render()}
 else if(a==='mo'){const[y,m]=ym.split('-').map(Number),n=new Date(y,m-1+ +d.d,1);ym=ds(n).slice(0,7);render()}
 else if(a==='mv'){mv=d.v;render()}
 else if(a==='dy'){if(d.d==='0')dayDt=ds(new Date());else{const x=new Date(dayDt+'T12:00:00');x.setDate(x.getDate()+ +d.d);dayDt=ds(x)}render()}
@@ -252,56 +257,83 @@ else if(a==='res')await db.doc('alerts/'+d.id).update({done:true})
 else if(a==='cfg'){await setDoc('cfg/main',{...C(),names:[0,1,2,3,4].map(i=>$('#s'+i).value.trim()||DEF.names[i]),contrib:num('#sc')||DEF.contrib,cutoff:num('#sk')||DEF.cutoff,cur:$('#sr').value.trim()||'৳'});toast('Saved')}
 }catch(x){toast('Couldn’t save — you may need edit access.')}});
 
-// Firebase setup: replace these values with your Firebase project's web app config.
-// For Firebase JS SDK v7.20.0 and later, measurementId is optional
-const FIREBASE_CONFIG = {
-  apiKey: "AIzaSyBNkokTOWgfkateVWHVqAjL9M33usvxExk",
-  authDomain: "flat-tracker-28c72.firebaseapp.com",
-  projectId: "flat-tracker-28c72",
-  storageBucket: "flat-tracker-28c72.firebasestorage.app",
-  messagingSenderId: "1032917522230",
-  appId: "1:1032917522230:web:823b935e2eede669998597",
-  measurementId: "G-JSZ161109L"
+// Firebase: anonymous sign-in for housemates; existing email sign-in remains for the administrator.
+const FIREBASE_CONFIG={
+  apiKey:"AIzaSyBNkokTOWgfkateVWHVqAjL9M33usvxExk",
+  authDomain:"flat-tracker-28c72.firebaseapp.com",
+  projectId:"flat-tracker-28c72",
+  storageBucket:"flat-tracker-28c72.firebasestorage.app",
+  messagingSenderId:"1032917522230",
+  appId:"1:1032917522230:web:823b935e2eede669998597"
 };
-// A single private household. Do not change this unless you also update Firestore rules.
 const FLAT_ID="flat-01";
-let firebaseAuth=null,firestore=null,currentUser=null,liveUnsubs=[];
-const firebaseReady = () =>
-  !!(
-    FIREBASE_CONFIG."AIzaSyBNkokTOWgfkateVWHVqAjL9M33usvxExk" &&
-    FIREBASE_CONFIG."flat-tracker-28c72.firebaseapp.com" &&
-    FIREBASE_CONFIG."flat-tracker-28c72" &&
-    FIREBASE_CONFIG."1:1032917522230:web:823b935e2eede669998597"
-  );
-function authView(message=''){
-  document.querySelectorAll('header #signOut').forEach(x=>x.remove());
-  $('#tabs').innerHTML='';
-  $('#app').innerHTML=`<div class="card"><b class="t">Connect to your flat</b><p class="mut">Sign in with the account your flat administrator has added. If this is your first time, create an account, then send your account UID to the administrator so they can grant access.</p>${message?`<p class="mut">${E(message)}</p>`:''}<form id="authForm"><label class="mut">Email<input id="authEmail" type="email" autocomplete="email" required></label><label class="mut" style="display:block;margin-top:10px">Password<input id="authPassword" type="password" autocomplete="current-password" minlength="6" required></label><div class="grid"><button class="pri" type="submit" name="mode" value="login">Sign in</button><button class="sm" type="submit" name="mode" value="signup">Create account</button></div></form></div>`;
-  $('#authForm').addEventListener('submit',async e=>{e.preventDefault();const mode=e.submitter?.value||'login',email=$('#authEmail').value.trim(),password=$('#authPassword').value;try{if(mode==='signup'){const cred=await firebaseAuth.createUserWithEmailAndPassword(email,password);$('#app').innerHTML=`<div class="card"><b class="t">Account created</b><p>Send this UID to your flat administrator so they can add you to the private flat:</p><p style="overflow-wrap:anywhere"><b>${E(cred.user.uid)}</b></p><button class="sm" id="copyUid">Copy UID</button></div>`;$('#copyUid').onclick=()=>navigator.clipboard?.writeText(cred.user.uid)}else{await firebaseAuth.signInWithEmailAndPassword(email,password)}}catch(err){authView(err.message||'Could not sign in.')}});
-}
-function dbAdapter(){
-  const path=p=>`flats/${FLAT_ID}/${p}`;
-  return {
-    doc:p=>firestore.doc(path(p)),
-    collection:n=>firestore.collection(path(n))
-  };
-}
+let firebaseAuth=null,firestore=null,currentUser=null,liveUnsubs=[],currentRole='member',currentMember=null;
+const flatPath=`flats/${FLAT_ID}`;
+const memberPath=uid=>`${flatPath}/members/${uid}`;
+const requestPath=uid=>`${flatPath}/requests/${uid}`;
+const firebaseReady=()=>!!(FIREBASE_CONFIG.apiKey&&FIREBASE_CONFIG.projectId&&FIREBASE_CONFIG.appId);
+function dbAdapter(){const path=p=>`${flatPath}/${p}`;return{doc:p=>firestore.doc(path(p)),collection:n=>firestore.collection(path(n))}}
 function stopLive(){liveUnsubs.forEach(fn=>fn());liveUnsubs=[]}
+function showWelcome(message=''){
+  stopLive();db=null;$('#tabs').innerHTML='';
+  const names=C().names;
+  $('#app').innerHTML=`<div class="card"><b class="t">Welcome to the flat tracker</b><p class="mut">Choose your name to request access. Once approved, this device will remember you automatically.</p>${message?`<p class="mut">${E(message)}</p>`:''}<label class="mut">Your name<select id="joinName" style="margin-top:5px"><option value="">Choose your name…</option>${names.map((n,i)=>`<option value="${i}">${E(n)}</option>`).join('')}</select></label><button class="pri" id="requestAccess" style="margin-top:10px;width:100%">Continue</button></div><details class="card"><summary>Administrator sign in</summary><p class="mut">Only needed by the person managing the flat.</p><form id="adminLogin"><label class="mut">Email<input id="adminEmail" type="email" required autocomplete="username"></label><label class="mut" style="display:block;margin-top:8px">Password<input id="adminPassword" type="password" required autocomplete="current-password"></label><button class="sm" style="margin-top:8px" type="submit">Sign in as admin</button></form></details>`;
+  $('#requestAccess').onclick=async()=>{const ix=$('#joinName').value;if(ix===''){toast('Choose your name first');return}try{localStorage.setItem('flat-pending-name',ix);await firebaseAuth.signInAnonymously()}catch(err){showWelcome('Could not continue: '+(err.message||err.code)+'. Check that Anonymous sign-in is enabled in Firebase.')}};
+  $('#adminLogin').addEventListener('submit',async e=>{e.preventDefault();try{await firebaseAuth.signInWithEmailAndPassword($('#adminEmail').value.trim(),$('#adminPassword').value)}catch(err){showWelcome('Admin sign-in failed: '+(err.message||err.code))}});
+}
+async function requestMembership(user){
+  let ix=localStorage.getItem('flat-pending-name');
+  if(ix===null){const existing=await firestore.doc(requestPath(user.uid)).get();if(existing.exists)return existing.data();showWelcome('This device is not approved yet. Choose your name to request access.');$('#requestAccess').onclick=async()=>{const v=$('#joinName').value;if(v===''){toast('Choose your name first');return}try{await firestore.doc(requestPath(user.uid)).set({nameIndex:+v,displayName:C().names[+v],status:'pending',createdAt:firebase.firestore.FieldValue.serverTimestamp()});showPending(C().names[+v])}catch(err){showWelcome('Could not request access: '+(err.message||err.code))}};return null;}
+  ix=+ix;localStorage.removeItem('flat-pending-name');
+  if(!Number.isInteger(ix)||ix<0||ix>4)throw new Error('Please choose a valid name.');
+  const ref=firestore.doc(requestPath(user.uid));
+  await ref.set({nameIndex:ix,displayName:C().names[ix],status:'pending',createdAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});
+  showPending(C().names[ix]);return null;
+}
+function showPending(name){stopLive();db=null;$('#tabs').innerHTML='';$('#app').innerHTML=`<div class="card"><b class="t">Request sent${name?' for '+E(name):''}</b><p>Your device is waiting for the flat administrator to approve it. Keep this page open or come back later; this device will be remembered.</p><p class="mut">You do not need an email or password.</p><button class="pri" id="checkApproval">I’ve been approved — check again</button> <button class="sm" id="switchDevice">Use another name / device</button></div>`;$('#checkApproval').onclick=()=>startFlatSession(currentUser);$('#switchDevice').onclick=async()=>{try{localStorage.removeItem('flat-pending-name');await firebaseAuth.signOut()}catch(e){}}}
 async function startFlatSession(user){
   stopLive();currentUser=user;db=dbAdapter();
   try{
-    const member=await firestore.doc(`flats/${FLAT_ID}/members/${user.uid}`).get();
-    if(!member.exists){db=null;$('#tabs').innerHTML='';$('#app').innerHTML=`<div class="card"><b class="t">Waiting for flat access</b><p>Your account is signed in, but it has not been added to this private flat yet.</p><p class="mut">Send this UID to the flat administrator:</p><p style="overflow-wrap:anywhere"><b>${E(user.uid)}</b></p><button class="sm" id="copyUid">Copy UID</button> <button class="sm" id="signOut">Sign out</button></div>`;$('#copyUid').onclick=()=>navigator.clipboard?.writeText(user.uid);$('#signOut').onclick=()=>firebaseAuth.signOut();return}
+    let member=await firestore.doc(memberPath(user.uid)).get();
+    if(!member.exists){
+      const req=await requestMembership(user);
+      if(!req)return;
+      if(req.status!=='approved'){showPending(req.displayName);return;}
+      member=await firestore.doc(memberPath(user.uid)).get();
+      if(!member.exists){showPending(req.displayName);return;}
+    }
+    currentMember=member.data();currentRole=currentMember.role||'member';
+    if(Number.isInteger(currentMember.nameIndex)){me=currentMember.nameIndex;localStorage.setItem('flat-me',String(me));}
     render();
-    for(const n in D){const unsub=db.collection(n).onSnapshot(s=>{const o={};s.docs.forEach(x=>o[x.id]=x.data());D[n]=o;sched()},e=>{if(e.code==='permission-denied')toast('Access denied. Ask the flat admin to check membership.');else toast('Sync problem: '+e.code)});liveUnsubs.push(unsub)}
-    document.querySelectorAll('header #signOut').forEach(x=>x.remove());$('#hi').insertAdjacentHTML('afterend','<button class="sm" id="signOut" title="Sign out">Sign out</button>');$('#signOut').onclick=()=>firebaseAuth.signOut();
+    for(const n in D){const unsub=db.collection(n).onSnapshot(s=>{const o={};s.docs.forEach(x=>o[x.id]=x.data());D[n]=o;sched()},e=>{if(e.code==='permission-denied')toast('Access denied. Check Firestore rules.');else toast('Sync problem: '+e.code)});liveUnsubs.push(unsub)}
+    document.querySelectorAll('header #signOut,header #manageFlat').forEach(x=>x.remove());
+    $('#hi').insertAdjacentHTML('afterend',`${currentRole==='admin'?'<button class="sm" id="manageFlat" data-a="admin">Manage flat</button>':''}<button class="sm" id="signOut" title="Sign out this device">This device</button>`);
+    $('#signOut').onclick=()=>{localStorage.removeItem('flat-pending-name');firebaseAuth.signOut()};
   }catch(err){db=null;$('#app').innerHTML=`<div class="card">Could not check flat access: ${E(err.message||err.code||'unknown error')}</div>`}
 }
-if(!firebaseReady()){
-  $('#app').innerHTML='<div class="card"><b class="t">Firebase setup required</b>Open the HTML file and replace the placeholder values in FIREBASE_CONFIG with your Firebase web app configuration. Then enable Email/Password sign-in and create the Firestore database. See the setup guide included with this file.</div>';
-}else{
-  try{firebase.initializeApp(FIREBASE_CONFIG);firebaseAuth=firebase.auth();firestore=firebase.firestore();firebaseAuth.onAuthStateChanged(user=>{if(user)startFlatSession(user);else{stopLive();currentUser=null;db=null;authView()}})}catch(err){$('#app').innerHTML=`<div class="card">Firebase could not start: ${E(err.message||'Check your Firebase config.')}</div>`}
+async function showAdminPanel(){
+  if(currentRole!=='admin'){toast('Only the flat admin can manage devices.');return}
+  $('#tabs').innerHTML='';$('#app').innerHTML='<div class="card">Loading devices…</div>';
+  try{
+    const [ms,rs]=await Promise.all([firestore.collection(`${flatPath}/members`).get(),firestore.collection(`${flatPath}/requests`).get()]);
+    const members=ms.docs.map(x=>({uid:x.id,...x.data()}));
+    const requests=rs.docs.filter(x=>x.data().status==='pending').map(x=>({uid:x.id,...x.data()}));
+    const used=new Set(members.filter(m=>m.role!=='admin'&&Number.isInteger(m.nameIndex)).map(m=>m.nameIndex));
+    $('#app').innerHTML=`<div class="card"><div class="nav"><b>Manage flat devices</b><button class="sm" data-a="back">Back to tracker</button></div><p class="mut">Approve each housemate's device once. The device will then be remembered automatically.</p><b class="t">Access requests (${requests.length})</b>${requests.map(r=>`<div class="row"><div style="flex:1;min-width:0"><b>${E(r.displayName||'Unknown name')}</b><div class="mut">Waiting for approval</div></div><button class="pri" data-a="approveDevice" data-uid="${E(r.uid)}" data-index="${r.nameIndex}">Approve</button><button class="sm arm" data-a="denyDevice" data-uid="${E(r.uid)}">Deny</button></div>`).join('')||'<p class="mut">No pending requests.</p>'}</div><div class="card"><b class="t">Approved devices (${members.length})</b>${members.map(m=>`<div class="row"><div style="flex:1;min-width:0"><b>${E(m.displayName||m.email||'Administrator')}</b><div class="mut">${m.role==='admin'?'Administrator':'Housemate device'}</div></div>${m.uid!==currentUser.uid&&m.role!=='admin'?`<button class="sm arm" data-a="removeMember" data-uid="${E(m.uid)}">Remove</button>`:'<span class="tag">You</span>'}</div>`).join('')}</div>`;
+  }catch(err){$('#app').innerHTML=`<div class="card">Could not load devices: ${E(err.message||err.code)}</div><button class="sm" data-a="back">Back to tracker</button>`}
 }
+async function approveDevice(uid,index){
+  const reqRef=firestore.doc(requestPath(uid)),memberRef=firestore.doc(memberPath(uid));
+  const ix=Number(index);if(!Number.isInteger(ix)||ix<0||ix>4)throw new Error('Invalid housemate selection.');
+  const existing=await firestore.collection(`${flatPath}/members`).get();
+  if(existing.docs.some(d=>d.data().role!=='admin'&&d.data().nameIndex===ix))throw new Error('That name already has an approved device. Remove the old device first if it is no longer used.');
+  const req=await reqRef.get();if(!req.exists||req.data().status!=='pending')throw new Error('This request is no longer pending.');
+  await firestore.runTransaction(async tx=>{tx.set(memberRef,{role:'member',nameIndex:ix,displayName:req.data().displayName,joinedAt:firebase.firestore.FieldValue.serverTimestamp(),device:true});tx.update(reqRef,{status:'approved',approvedAt:firebase.firestore.FieldValue.serverTimestamp(),approvedBy:currentUser.uid});});
+  toast('Device approved');await showAdminPanel();
+}
+async function denyDevice(uid){await firestore.doc(requestPath(uid)).delete();toast('Request denied');await showAdminPanel()}
+if(!firebaseReady()){$('#app').innerHTML='<div class="card">Firebase configuration is missing.</div>'}
+else{try{firebase.initializeApp(FIREBASE_CONFIG);firebaseAuth=firebase.auth();firestore=firebase.firestore();firebaseAuth.onAuthStateChanged(user=>{if(user)startFlatSession(user);else{stopLive();currentUser=null;currentMember=null;db=null;showWelcome()}})}catch(err){$('#app').innerHTML=`<div class="card">Firebase could not start: ${E(err.message||'Check your Firebase config.')}</div>`}}
 </script>
 </body>
 </html>
