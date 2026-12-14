@@ -277,9 +277,9 @@ function stopLive(){liveUnsubs.forEach(fn=>fn());liveUnsubs=[]}
 function showWelcome(message=''){
   stopLive();db=null;$('#tabs').innerHTML='';
   const names=C().names;
-  $('#app').innerHTML=`<div class="card"><b class="t">Welcome to the flat tracker</b><p class="mut">Choose your name to request access. Once approved, this device will remember you automatically.</p>${message?`<p class="mut">${E(message)}</p>`:''}<label class="mut">Your name<select id="joinName" style="margin-top:5px"><option value="">Choose your name…</option>${names.map((n,i)=>`<option value="${i}">${E(n)}</option>`).join('')}</select></label><button class="pri" id="requestAccess" style="margin-top:10px;width:100%">Continue</button></div><details class="card"><summary>Administrator sign in</summary><p class="mut">Only needed by the person managing the flat.</p><form id="adminLogin"><label class="mut">Email<input id="adminEmail" type="email" required autocomplete="username"></label><label class="mut" style="display:block;margin-top:8px">Password<input id="adminPassword" type="password" required autocomplete="current-password"></label><button class="sm" style="margin-top:8px" type="submit">Sign in as admin</button></form></details>`;
+  $('#app').innerHTML=`<div class="card"><b class="t">Welcome to the flat tracker</b><p class="mut">Choose your name to request access. Once approved, this device will remember you automatically.</p>${message?`<p class="mut">${E(message)}</p>`:''}<label class="mut">Your name<select id="joinName" style="margin-top:5px"><option value="">Choose your name…</option>${names.map((n,i)=>`<option value="${i}">${E(n)}</option>`).join('')}</select></label><button class="pri" id="requestAccess" style="margin-top:10px;width:100%">Continue</button></div><details class="card"><summary>Administrator sign in</summary><p class="mut">Only needed by the person managing the flat.</p><form id="adminLogin" novalidate><label class="mut">Email<input id="adminEmail" type="email" required autocomplete="username"></label><label class="mut" style="display:block;margin-top:8px">Password<input id="adminPassword" type="password" required autocomplete="current-password"></label><button class="sm" id="adminLoginButton" style="margin-top:8px" type="submit">Sign in as admin</button><p id="adminLoginStatus" class="mut" role="status" aria-live="polite" style="margin:8px 0 0"></p></form></details>`;
   $('#requestAccess').onclick=async()=>{const ix=$('#joinName').value;if(ix===''){toast('Choose your name first');return}try{localStorage.setItem('flat-pending-name',ix);await firebaseAuth.signInAnonymously()}catch(err){showWelcome('Could not continue: '+(err.message||err.code)+'. Check that Anonymous sign-in is enabled in Firebase.')}};
-  $('#adminLogin').addEventListener('submit',async e=>{e.preventDefault();try{await firebaseAuth.signInWithEmailAndPassword($('#adminEmail').value.trim(),$('#adminPassword').value)}catch(err){showWelcome('Admin sign-in failed: '+(err.message||err.code))}});
+  $('#adminLogin').addEventListener('submit',async e=>{e.preventDefault();const status=$('#adminLoginStatus'),button=$('#adminLoginButton');const email=$('#adminEmail').value.trim(),password=$('#adminPassword').value;if(!email||!password){status.textContent='Enter both your admin email and password.';return}button.disabled=true;button.textContent='Signing in…';status.textContent='Connecting to Firebase…';try{await firebaseAuth.signInWithEmailAndPassword(email,password);status.textContent='Signed in. Checking administrator access…'}catch(err){button.disabled=false;button.textContent='Sign in as admin';status.textContent='Sign-in failed: '+(err.code||err.message||'Unknown error');}});
 }
 async function requestMembership(user){
   let ix=localStorage.getItem('flat-pending-name');
@@ -296,6 +296,11 @@ async function startFlatSession(user){
   try{
     let member=await firestore.doc(memberPath(user.uid)).get();
     if(!member.exists){
+      // An email/password account is reserved for the administrator. Never turn it into a housemate request.
+      if(user.providerData&&user.providerData.some(p=>p.providerId==='password')){
+        showWelcome(`You signed in, but this account is not registered as the flat administrator. In Firestore, check flats / flat-01 / members / ${user.uid} and make sure its role field is the string admin.`);
+        return;
+      }
       const req=await requestMembership(user);
       if(!req)return;
       if(req.status!=='approved'){showPending(req.displayName);return;}
