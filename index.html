@@ -123,18 +123,6 @@ header{
   background:var(--acc);
 }
 .header-actions{display:flex;align-items:center;gap:8px}
-.hero-pill{
-  background:rgba(255,255,255,.08);
-  border:1px solid rgba(255,255,255,.12);
-  color:var(--hero-fg);
-  border-radius:999px;
-  padding:6px 12px;
-  font-size:12.5px;
-  font-weight:500;
-  cursor:pointer;
-  transition:background .15s;
-}
-.hero-pill:hover{background:rgba(255,255,255,.14)}
 .avatar-btn{
   width:38px;
   height:38px;
@@ -767,7 +755,6 @@ const PDI=(name,cls='')=>`<span class="pd-ico ${cls}" aria-hidden="true">${PD[na
 $('#gearBtn').innerHTML=PDI('gear');
 
 const MEALS=[{k:'L',n:'Lunch',h:13,t:'1:00 PM',ico:'bowl'},{k:'D',n:'Dinner',h:20,t:'8:00 PM',ico:'moonMeal'}];
-const BILLS=[['rent','Rent','br'],['internet','Internet','bi'],['electricity','Electricity','be']];
 const DEF={names:['Nihal','Housemate 2','Housemate 3','Housemate 4','Housemate 5'],contrib:2000,cutoff:4,cur:'৳'};
 const D={cfg:{},exp:{},out:{},pay:{},bp:{},bills:{},clean:{},alerts:{},items:{},svc:{},cook:{},chlog:{},tasks:{}};
 let db=null,tab='home',ym=ds(new Date()).slice(0,7),wk=0,me=null,dirty=false,tt,pendingConfirm=null;
@@ -813,7 +800,7 @@ $('#confirmOv').addEventListener('click',e=>{if(e.target.id==='confirmOv')closeP
 $('#confirmOk').addEventListener('click',async()=>{
   const fn=pendingConfirm;
   closePaymentConfirm();
-  if(fn){try{await fn()}catch(x){toast('Couldn’t save — you may need edit access.')}}
+  if(fn){try{await fn()}catch(x){toast('Couldn’t save — check connection or rules.')}}
 });
 
 function home(){
@@ -1012,10 +999,10 @@ MEALS.forEach(ml=>{const v=D.cook[dt+'_'+ml.k];if(v)h+=`<div class="item"><span>
 Object.entries(D.chlog).filter(([,x])=>x.date===dt).sort((a,b)=>a[1].ts-b[1].ts).forEach(([id,x])=>{h+=`<div class="item"><span>${PDI('sparkle')} ${E(x.task)} — <b>${E(c.names[x.by]||'someone')}</b></span><button class="sm" data-a="delch" data-id="${id}">✕</button></div>`});
 return h}
 function chDay(dt,c){return `<div class="card"><b>${new Date(dt+'T12:00:00').toLocaleDateString('en',{weekday:'long',day:'numeric',month:'short'})}</b>${dt===ds(new Date())?' <span class="tag">today</span>':''}<div style="margin-top:8px">${chEntries(dt,c)||'<div class="mut">Nothing logged.</div>'}</div></div>`}
-function chores(){const c=C(),k0=byOf('cc'),_d=k0===null?0:hsel.delete(k0),cm=FS.cm||defM(),cb=FS.cc!==undefined&&FS.cc!==''?FS.cc:(me!==null&&me<c.count?String(me):''),tb=FS.tb!==undefined&&FS.tb!==''?FS.tb:(me!==null&&me<c.count?String(me):'');
+function chores(){const c=C(),k0=byOf('cc');if(k0!==null&&!isNaN(k0))hsel.delete(k0);const cm=FS.cm||defM(),cb=FS.cc!==undefined&&FS.cc!==''?FS.cc:(me!==null&&me<c.count?String(me):''),tb=FS.tb!==undefined&&FS.tb!==''?FS.tb:(me!==null&&me<c.count?String(me):'');
 const opts=v=>'<option value="">Choose…</option>'+c.names.map((n,i)=>`<option value="${i}" ${String(i)===v?'selected':''}>${E(n)}</option>`).join('');
 let h=`<div class="card"><b class="t">Logging for</b><div style="display:flex;gap:8px"><input type="date" data-fld="dt" value="${ldate()}" max="${ds(new Date())}"><button class="sm" data-a="ltoday">Today</button></div><div class="mut" style="margin-top:6px">Cooking and tasks below save to this date.</div></div>`;
-h+=`<div class="card"><b class="t" style="display:flex;align-items:center;gap:7px">${PDI('bowl')} Who cooked</b><div class="grid"><div class="mut">Meal<div class="meal-tiles">${MEALS.map(m=>`<button type="button" class="meal-tile ${cm===m.k?'on':''}" data-a="cm" data-v="${m.k}"><div class="meal-tile-ico">${PDI(m.ico)}</div><div class="meal-tile-text"><div class="meal-tile-name">${m.n}</div><div class="meal-tile-time">${m.t}</div></div></button>`).join('')}</div></div><label class="mut">Cooked by<select data-fld="cc" style="margin-top:5px">${opts(cb)}</select></label></div><div class="mut">Who helped</div><div class="chips" id="hch" style="margin:6px 0 10px">${helperChips()}</div><button class="pri" data-a="logcook">Log cooking</button></div>`;
+h+=`<div class="card"><b class="t" style="display:flex;align-items:center;gap:7px">${PDI('bowl')} Who cooked</b><div class="grid"><div class="mut">Meal<div class="meal-tiles">${MEALS.map(m=>`<button type="button" class="meal-tile ${cm===m.k?'on':''}" data-a="cm" data-v="${m.k}"><span class="meal-tile-ico">${PDI(m.ico)}</span><span class="meal-tile-name">${m.n}</span><span class="meal-tile-time">${m.t}</span></button>`).join('')}</div></div><label class="mut">Cooked by<select data-fld="cc" style="margin-top:5px">${opts(cb)}</select></label></div><div class="mut">Who helped</div><div class="chips" id="hch" style="margin:6px 0 10px">${helperChips()}</div><button class="pri" data-a="logcook">Log cooking</button></div>`;
 const tch=taskList().map(n=>`<div class="ddr"><label><input type="checkbox" data-a="cpick" data-n="${encodeURIComponent(n)}" ${csel.has(n)?'checked':''}>${E(n)}</label><button class="sm" data-a="ctdel" data-n="${encodeURIComponent(n)}" aria-label="Remove ${E(n)} from the list">✕</button></div>`).join('');
 h+=`<div class="card"><b class="t" style="display:flex;align-items:center;gap:7px">${PDI('sparkle')} Tasks</b><button class="pri" data-a="trash" style="margin-bottom:10px">I took out the trash</button><details class="dd" id="ct" ${tkOpen?'open':''}><summary id="ctt">${E(ctText())}</summary><div class="ddp"><div class="ddl">${tch}</div><div style="display:flex;gap:8px;margin-top:8px"><input id="tn" placeholder="Not in the list? Add a new task"><button class="sm" data-a="ctnew">Add task</button></div></div></details><label class="mut">Done by<select data-fld="tb">${opts(tb)}</select></label><div style="margin-top:10px"><button class="pri" data-a="logtask">Log selected tasks</button></div></div>`;
 h+=`<div class="tabs">${[['day','Daily'],['week','Weekly'],['month','Monthly']].map(([k,l])=>`<button class="${cv===k?'on':''}" data-a="cv" data-v="${k}">${l}</button>`).join('')}</div>`;
@@ -1037,7 +1024,7 @@ function nameInputsHtml(count,names){
 function sbody(){
   const c=C(),eff=effTheme();
   const countOpts=[1,2,3,4,5,6,7,8,9,10,12].map(n=>`<option value="${n}" ${c.count===n?'selected':''}>${n} flatmate${n>1?'s':''}</option>`).join('');
-  return `<div class="card"><b class="t">Who are you?</b><label class="mut">I’m <select id="me" style="margin-top:5px"><option value="">choose…</option>${c.names.map((n,i)=>`<option value="${i}" ${me===i?'selected':''}>${E(n)}</option>`).join('')}</select></label></div>
+  return `<div class="card"><b class="t">This device</b><label class="mut">I’m <select id="me" style="margin-top:5px"><option value="">choose…</option>${c.names.map((n,i)=>`<option value="${i}" ${me===i?'selected':''}>${E(n)}</option>`).join('')}</select></label><div class="mut" style="margin-top:6px">Saved automatically on this browser.</div></div>
 <div class="card"><b class="t">Appearance</b><div class="seg"><button data-a="theme" data-t="light" class="${eff==='light'?'on':''}">${PDI('sun')} Light</button><button data-a="theme" data-t="dark" class="${eff==='dark'?'on':''}">${PDI('moon')} Dark</button></div></div>
 <div class="card"><b class="t">Flat settings</b>
   <label class="mut" style="display:block;margin-bottom:8px">Number of flatmates<select id="scount" style="margin-top:4px">${countOpts}</select></label>
@@ -1095,15 +1082,9 @@ document.addEventListener('change',e=>{if(e.target.matches('[data-calc]')){const
 document.addEventListener('change',async e=>{const t=e.target,k=t.dataset.c;if(!k)return;try{
 if(k==='svc'){const cur=svcOf(ym);await setDoc('bills/'+ym,{svc:cur.map((s,i)=>({n:s.n,a:num('#sa'+i)}))})}
 if(k==='rent')await setDoc('cfg/main',Object.assign({},C(),{rents:idxRange(C().count).map(i=>num('#rn'+i))}));
-if(k==='clean'){const s=t.dataset.s,v=D.clean[ym+'_'+s]||{};await setDoc('clean/'+ym+'_'+s,{date:$('#cd'+s).value,done:!!v.done,ver:v.ver>=0?v.ver:-1,vdate:v.vdate||''})}
-}catch(x){toast('Couldn’t save — you may need edit access.')}});
+}catch(x){toast('Couldn’t save — check connection or rules.')}});
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,c=C(),d=b.dataset;try{
-if(a==='admin'){await showAdminPanel()}
-else if(a==='back'){render()}
-else if(a==='approveDevice'){try{await approveDevice(d.uid,d.index)}catch(err){toast(err.message||'Could not approve device')}}
-else if(a==='denyDevice'){if(!confirm('Deny this access request?'))return;try{await denyDevice(d.uid)}catch(err){toast(err.message||'Could not deny request')}}
-else if(a==='removeMember'){if(!confirm('Remove this device? It will lose access to the shared tracker.'))return;await firestore.doc(memberPath(d.uid)).delete();await firestore.doc(requestPath(d.uid)).delete().catch(()=>{});toast('Device removed');await showAdminPanel()}
-else if(a==='tab'){tab=d.t;render()}
+if(a==='tab'){tab=d.t;render()}
 else if(a==='mo'){const[y,m]=ym.split('-').map(Number),n=new Date(y,m-1+ +d.d,1);ym=ds(n).slice(0,7);render()}
 else if(a==='mv'){mv=d.v;render()}
 else if(a==='dy'){if(d.d==='0')dayDt=ds(new Date());else{const x=new Date(dayDt+'T12:00:00');x.setDate(x.getDate()+ +d.d);dayDt=ds(x)}render()}
@@ -1176,7 +1157,7 @@ else if(a==='cfg'){
   await setDoc('cfg/main',{...c,names,contrib:num('#sc')||DEF.contrib,cutoff:num('#sk')||DEF.cutoff,cur:$('#sr').value.trim()||'৳'});
   toast('Saved');
 }
-}catch(x){toast('Couldn’t save — you may need edit access.')}});
+}catch(x){toast('Couldn’t save — check connection or rules.')}});
 
 const FIREBASE_CONFIG={
   apiKey:"AIzaSyBNkokTOWgfkateVWHVqAjL9M33usvxExk",
@@ -1187,78 +1168,103 @@ const FIREBASE_CONFIG={
   appId:"1:1032917522230:web:823b935e2eede669998597"
 };
 const FLAT_ID="flat-01";
-let firebaseAuth=null,firestore=null,currentUser=null,liveUnsubs=[],currentRole='member',currentMember=null;
+const CACHE_KEY='flat-cache-v1';
+const DEVICE_KEY='flat-device-id';
+
+let firebaseAuth=null,firestore=null,liveUnsubs=[];
 const flatPath=`flats/${FLAT_ID}`;
-const memberPath=uid=>`${flatPath}/members/${uid}`;
-const requestPath=uid=>`${flatPath}/requests/${uid}`;
-const firebaseReady=()=>!!(FIREBASE_CONFIG.apiKey&&FIREBASE_CONFIG.projectId&&FIREBASE_CONFIG.appId);
-function dbAdapter(){const path=p=>`${flatPath}/${p}`;return{doc:p=>firestore.doc(path(p)),collection:n=>firestore.collection(path(n))}}
+
+function getDeviceId(){
+  try{
+    let id=localStorage.getItem(DEVICE_KEY);
+    if(!id){id='dev_'+Math.random().toString(36).slice(2,10)+Date.now().toString(36);localStorage.setItem(DEVICE_KEY,id)}
+    return id;
+  }catch(e){return 'dev-local'}
+}
+function loadCache(){
+  try{
+    const raw=localStorage.getItem(CACHE_KEY);
+    if(!raw)return;
+    const parsed=JSON.parse(raw);
+    for(const k in D)if(parsed[k]&&typeof parsed[k]==='object')D[k]=parsed[k];
+  }catch(e){}
+}
+function saveCache(){
+  try{localStorage.setItem(CACHE_KEY,JSON.stringify(D))}catch(e){}
+}
 function stopLive(){liveUnsubs.forEach(fn=>fn());liveUnsubs=[]}
-function showWelcome(message=''){
-  stopLive();db=null;$('#tabs').innerHTML='';
-  $('#hi').innerHTML=`Welcome to <span class="hl-stat">Flat Tracker</span>. Sign in once to link your device with your housemates.`;
-  $('#heroMeta').innerHTML=`<span>${PDI('wallet')}Shared expenses, meals & chores</span>`;
-  const names=C().names;
-  $('#app').innerHTML=`<div class="card"><b class="t">Join the flat</b><p class="mut" style="margin-bottom:10px">Choose your name to request access. Once approved, this device will remember you automatically.</p>${message?`<p class="neg">${E(message)}</p>`:''}<label class="mut">Your name<select id="joinName" style="margin-top:5px"><option value="">Choose your name…</option>${names.map((n,i)=>`<option value="${i}">${E(n)}</option>`).join('')}</select></label><button class="pri" id="requestAccess" style="margin-top:12px;width:100%">Continue</button></div><details class="card"><summary style="cursor:pointer;font-weight:600">Administrator sign in</summary><p class="mut">Only needed by the person managing the flat.</p><form id="adminLogin" novalidate><label class="mut">Email<input id="adminEmail" type="email" required autocomplete="username" style="margin-top:4px"></label><label class="mut" style="display:block;margin-top:10px">Password<input id="adminPassword" type="password" required autocomplete="current-password" style="margin-top:4px"></label><button class="sm" id="adminLoginButton" style="margin-top:12px" type="submit">Sign in as admin</button><p id="adminLoginStatus" class="mut" role="status" aria-live="polite" style="margin:8px 0 0"></p></form></details>`;
-  $('#requestAccess').onclick=async()=>{const ix=$('#joinName').value;if(ix===''){toast('Choose your name first');return}try{localStorage.setItem('flat-pending-name',ix);await firebaseAuth.signInAnonymously()}catch(err){showWelcome('Could not continue: '+(err.message||err.code)+'. Check that Anonymous sign-in is enabled in Firebase.')}};
-  $('#adminLogin').addEventListener('submit',async e=>{e.preventDefault();const status=$('#adminLoginStatus'),button=$('#adminLoginButton');const email=$('#adminEmail').value.trim(),password=$('#adminPassword').value;if(!email||!password){status.textContent='Enter both your admin email and password.';return}button.disabled=true;button.textContent='Signing in…';status.textContent='Connecting to Firebase…';try{await firebaseAuth.signInWithEmailAndPassword(email,password);status.textContent='Signed in. Checking administrator access…'}catch(err){button.disabled=false;button.textContent='Sign in as admin';status.textContent='Sign-in failed: '+(err.code||err.message||'Unknown error');}});
+
+function dbAdapter(){
+  const path=p=>`${flatPath}/${p}`;
+  return{
+    doc:p=>({
+      set:async d=>{saveCache();return firestore.doc(path(p)).set(d)},
+      update:async d=>{saveCache();return firestore.doc(path(p)).update(d)},
+      delete:async()=>{saveCache();return firestore.doc(path(p)).delete()}
+    }),
+    collection:n=>({
+      add:async d=>{const r=await firestore.collection(path(n)).add(d);saveCache();return r},
+      onSnapshot:(ok,err)=>firestore.collection(path(n)).onSnapshot(ok,err)
+    })
+  };
 }
-async function requestMembership(user){
-  let ix=localStorage.getItem('flat-pending-name');
-  if(ix===null){const existing=await firestore.doc(requestPath(user.uid)).get();if(existing.exists)return existing.data();showWelcome('This device is not approved yet. Choose your name to request access.');$('#requestAccess').onclick=async()=>{const v=$('#joinName').value;if(v===''){toast('Choose your name first');return}try{await firestore.doc(requestPath(user.uid)).set({nameIndex:+v,displayName:C().names[+v],status:'pending',createdAt:firebase.firestore.FieldValue.serverTimestamp()});showPending(C().names[+v])}catch(err){showWelcome('Could not request access: '+(err.message||err.code))}};return null;}
-  ix=+ix;localStorage.removeItem('flat-pending-name');
-  if(!Number.isInteger(ix)||ix<0||ix>=C().count)throw new Error('Please choose a valid name.');
-  const ref=firestore.doc(requestPath(user.uid));
-  await ref.set({nameIndex:ix,displayName:C().names[ix],status:'pending',createdAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});
-  showPending(C().names[ix]);return null;
+
+function localAdapter(){
+  return{
+    doc:p=>{
+      const [col,id]=p.split('/');
+      return{
+        set:async d=>{D[col][id]=d;saveCache();sched()},
+        update:async d=>{D[col][id]=Object.assign({},D[col][id]||{},d);saveCache();sched()},
+        delete:async()=>{delete D[col][id];saveCache();sched()}
+      };
+    },
+    collection:n=>({
+      add:async d=>{const id='loc_'+Date.now()+'_'+Math.random().toString(36).slice(2,6);D[n][id]=d;saveCache();sched();return{id}},
+      onSnapshot:()=>()=>{}
+    })
+  };
 }
-function showPending(name){stopLive();db=null;$('#tabs').innerHTML='';$('#hi').innerHTML=`Approval pending${name?' for <span class="hl-stat">'+E(name)+'</span>':''}.`;$('#app').innerHTML=`<div class="card"><b class="t">Waiting for flat admin</b><p class="mut">Your device is waiting for the flat administrator to approve it. Keep this page open or come back later; this device will be remembered.</p><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="pri" id="checkApproval">I’ve been approved — check again</button><button class="sm" id="switchDevice">Use another name / device</button></div></div>`;$('#checkApproval').onclick=()=>startFlatSession(currentUser);$('#switchDevice').onclick=async()=>{try{localStorage.removeItem('flat-pending-name');await firebaseAuth.signOut()}catch(e){}}}
-async function startFlatSession(user){
-  stopLive();currentUser=user;db=dbAdapter();
+
+function startDeviceMemory(){
+  getDeviceId();
+  loadCache();
+  db=localAdapter();
+  render();
+
+  const ready=!!(FIREBASE_CONFIG.apiKey&&FIREBASE_CONFIG.projectId&&FIREBASE_CONFIG.appId);
+  if(!ready||!window.firebase)return;
+
   try{
-    let member=await firestore.doc(memberPath(user.uid)).get();
-    if(!member.exists){
-      if(user.providerData&&user.providerData.some(p=>p.providerId==='password')){
-        showWelcome(`You signed in, but this account is not registered as the flat administrator. In Firestore, check flats / flat-01 / members / ${user.uid} and make sure its role field is the string admin.`);
-        return;
-      }
-      const req=await requestMembership(user);
-      if(!req)return;
-      if(req.status!=='approved'){showPending(req.displayName);return;}
-      member=await firestore.doc(memberPath(user.uid)).get();
-      if(!member.exists){showPending(req.displayName);return;}
+    if(!firebase.apps.length)firebase.initializeApp(FIREBASE_CONFIG);
+    firebaseAuth=firebase.auth();
+    firestore=firebase.firestore();
+    db=dbAdapter();
+
+    stopLive();
+    for(const col in D){
+      const unsub=firestore.collection(`${flatPath}/${col}`).onSnapshot(
+        snap=>{
+          const o={};
+          snap.docs.forEach(x=>o[x.id]=x.data());
+          D[col]=o;
+          saveCache();
+          sched();
+        },
+        e=>{if(e.code==='permission-denied')toast('Using local device memory (Firestore rules blocked sync).')}
+      );
+      liveUnsubs.push(unsub);
     }
-    currentMember=member.data();currentRole=currentMember.role||'member';
-    if(Number.isInteger(currentMember.nameIndex)){me=currentMember.nameIndex;localStorage.setItem('flat-me',String(me));}
-    render();
-    for(const n in D){const unsub=db.collection(n).onSnapshot(s=>{const o={};s.docs.forEach(x=>o[x.id]=x.data());D[n]=o;sched()},e=>{if(e.code==='permission-denied')toast('Access denied. Check Firestore rules.');else toast('Sync problem: '+e.code)});liveUnsubs.push(unsub)}
-    document.querySelectorAll('#hdrActions #signOut,#hdrActions #manageFlat').forEach(x=>x.remove());
-    $('#hdrActions').insertAdjacentHTML('afterbegin',`${currentRole==='admin'?'<button class="hero-pill" id="manageFlat" data-a="admin">Manage flat</button>':''}<button class="hero-pill" id="signOut" title="Sign out this device">Sign out</button>`);
-    $('#signOut').onclick=()=>{localStorage.removeItem('flat-pending-name');firebaseAuth.signOut()};
-  }catch(err){db=null;$('#app').innerHTML=`<div class="card">Could not check flat access: ${E(err.message||err.code||'unknown error')}</div>`}
+
+    if(!firebaseAuth.currentUser){
+      firebaseAuth.signInAnonymously().catch(()=>{});
+    }
+  }catch(e){
+    db=localAdapter();
+  }
 }
-async function showAdminPanel(){
-  if(currentRole!=='admin'){toast('Only the flat admin can manage devices.');return}
-  $('#tabs').innerHTML='';$('#app').innerHTML='<div class="card">Loading devices…</div>';
-  try{
-    const [ms,rs]=await Promise.all([firestore.collection(`${flatPath}/members`).get(),firestore.collection(`${flatPath}/requests`).get()]);
-    const members=ms.docs.map(x=>({uid:x.id,...x.data()}));
-    const requests=rs.docs.filter(x=>x.data().status==='pending').map(x=>({uid:x.id,...x.data()}));
-    $('#app').innerHTML=`<div class="card"><div class="nav"><b>Manage flat devices</b><button class="sm" data-a="back">Back to tracker</button></div><p class="mut">Approve each housemate's device once. The device will then be remembered automatically.</p><b class="t" style="margin-top:10px">Access requests (${requests.length})</b>${requests.map(r=>`<div class="row"><div style="flex:1;min-width:0"><b>${E(r.displayName||'Unknown name')}</b><div class="mut">Waiting for approval</div></div><button class="pri" data-a="approveDevice" data-uid="${E(r.uid)}" data-index="${r.nameIndex}">Approve</button><button class="sm arm" data-a="denyDevice" data-uid="${E(r.uid)}">Deny</button></div>`).join('')||'<p class="mut">No pending requests.</p>'}</div><div class="card"><b class="t">Approved devices (${members.length})</b>${members.map(m=>`<div class="row"><div style="flex:1;min-width:0"><b>${E(m.displayName||m.email||'Administrator')}</b><div class="mut">${m.role==='admin'?'Administrator':'Housemate device'}</div></div>${m.uid!==currentUser.uid&&m.role!=='admin'?`<button class="sm arm" data-a="removeMember" data-uid="${E(m.uid)}">Remove</button>`:'<span class="tag">You</span>'}</div>`).join('')}</div>`;
-  }catch(err){$('#app').innerHTML=`<div class="card">Could not load devices: ${E(err.message||err.code)}</div><button class="sm" data-a="back">Back to tracker</button>`}
-}
-async function approveDevice(uid,index){
-  const reqRef=firestore.doc(requestPath(uid)),memberRef=firestore.doc(memberPath(uid));
-  const ix=Number(index);if(!Number.isInteger(ix)||ix<0||ix>=C().count)throw new Error('Invalid housemate selection.');
-  const existing=await firestore.collection(`${flatPath}/members`).get();
-  if(existing.docs.some(d=>d.data().role!=='admin'&&d.data().nameIndex===ix))throw new Error('That name already has an approved device. Remove the old device first if it is no longer used.');
-  const req=await reqRef.get();if(!req.exists||req.data().status!=='pending')throw new Error('This request is no longer pending.');
-  await firestore.runTransaction(async tx=>{tx.set(memberRef,{role:'member',nameIndex:ix,displayName:req.data().displayName,joinedAt:firebase.firestore.FieldValue.serverTimestamp(),device:true});tx.update(reqRef,{status:'approved',approvedAt:firebase.firestore.FieldValue.serverTimestamp(),approvedBy:currentUser.uid});});
-  toast('Device approved');await showAdminPanel();
-}
-async function denyDevice(uid){await firestore.doc(requestPath(uid)).delete();toast('Request denied');await showAdminPanel()}
-if(!firebaseReady()){$('#app').innerHTML='<div class="card">Firebase configuration is missing.</div>'}
-else{try{firebase.initializeApp(FIREBASE_CONFIG);firebaseAuth=firebase.auth();firestore=firebase.firestore();firebaseAuth.onAuthStateChanged(user=>{if(user)startFlatSession(user);else{stopLive();currentUser=null;currentMember=null;db=null;showWelcome()}})}catch(err){$('#app').innerHTML=`<div class="card">Firebase could not start: ${E(err.message||'Check your Firebase config.')}</div>`}}
+
+startDeviceMemory();
 </script>
 </body>
 </html>
